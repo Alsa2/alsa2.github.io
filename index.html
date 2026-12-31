@@ -5,6 +5,48 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="y5InBw0TmeUk_YHgXry48fmRN86Egv1LwaR5L5XwTtg" />
 <title>Alek Salvetti</title>
+<meta name="author" content="Alek Salvetti">
+<meta name="description" content="Alek Salvetti (Alessandro Salvetti) studies aerospace engineering at Virginia Tech and builds FPGA-based GPS receivers, laser links and CubeSat electronics.">
+<link rel="canonical" href="https://alsa2.github.io/">
+<link rel="me" href="https://github.com/Alsa2">
+<meta property="og:type" content="profile">
+<meta property="og:url" content="https://alsa2.github.io/">
+<meta property="og:title" content="Alek Salvetti | FPGA, GNSS &amp; Aerospace Engineering">
+<meta property="og:description" content="Alek Salvetti (Alessandro Salvetti) studies aerospace engineering at Virginia Tech and builds FPGA-based GPS receivers, laser links and CubeSat electronics.">
+<meta property="og:image" content="https://alsa2.github.io/img/gps-receiver.jpg">
+<meta property="og:image:alt" content="Alek Salvetti’s GPS receiver board connected to a Zybo FPGA board">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ProfilePage",
+  "url": "https://alsa2.github.io/",
+  "name": "Alek Salvetti | FPGA, GNSS & Aerospace Engineering",
+  "mainEntity": {
+    "@type": "Person",
+    "@id": "https://alsa2.github.io/#alek-salvetti",
+    "name": "Alek Salvetti",
+    "alternateName": "Alessandro Salvetti",
+    "url": "https://alsa2.github.io/",
+    "sameAs": [
+      "https://github.com/Alsa2"
+    ],
+    "affiliation": {
+      "@type": "CollegeOrUniversity",
+      "name": "Virginia Tech",
+      "url": "https://www.vt.edu/"
+    },
+    "knowsAbout": [
+      "Aerospace engineering",
+      "FPGA design",
+      "GNSS receivers",
+      "RF electronics",
+      "CubeSats",
+      "Laser communications"
+    ]
+  }
+}
+</script>
 <style>
   body {
     margin: 0;
@@ -136,192 +178,273 @@
 
 </div>
 
-<div class="overlay" id="overlay">
-  <div class="box" id="box" role="dialog" aria-modal="true" aria-labelledby="box-title">
+<div class="overlay" id="phased-array-gps-receiver" data-summary="Four-element L1 GPS receiver with a custom RF front end and an FPGA pipeline for acquisition and tracking. Research with Prof. Mark Psiaki.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="phased-array-gps-receiver-title">
     <div class="box-head">
-      <h2 id="box-title"></h2>
-      <button class="close" id="close">[close]</button>
+      <h2 id="phased-array-gps-receiver-title">Phased-array GPS receiver</h2>
+      <button class="close">[close]</button>
     </div>
     <div class="box-body">
-      <div class="photos" id="box-photos"></div>
-      <div class="text" id="box-text"></div>
+      <div class="photos">
+        <figure>
+          <img src="img/gps-receiver.jpg" alt="Back of the receiver board" loading="lazy">
+          <figcaption><b>Back of the receiver board</b>RF board (left) plugged into the Zybo FPGA board. The bundle of traces carries the 2-bit IQ outputs of the four channels.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/old-patch-antennas.jpg" alt="First antennas, etched in the PCB" loading="lazy">
+          <figcaption><b>First antennas, etched in the PCB</b>They ended up large, with a 10 dB axial ratio instead of the 3 dB required.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/new-ceramic-patches.jpg" alt="Ceramic patch antennas" loading="lazy">
+          <figcaption><b>Ceramic patch antennas</b>Four ceramic patches soldered on the top side replaced the PCB patches.</figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>Because GNSS signals arrive below the thermal noise floor, cheap jammers can block them and spoofers can falsify them. The goal of this project is a four-element phased-array GPS receiver, with the whole signal chain running on an FPGA. By beam-steering each satellite channel towards its satellite, the array can suppress interference from other directions, and the same antennas can tell where each signal comes from, which helps detect a spoofer imitating several satellites from one direction. On the FPGA this per-channel steering only costs a few multipliers in each tracking module.</p>
+        <p>I designed the RF board around four MAX2769B chips, which contain the LNA, mixers and ADCs, and added a SAW filter between the LNA and the mixer to remove WiFi and cellular noise. I first tried to integrate the patch antennas directly onto the PCB, but due to the thin dielectric they ended up huge, with an axial ratio of 10 dB rather than the 3 dB required for a circularly polarized antenna, so I switched to four ceramic patches. A single 16.368 MHz clock goes through a 1-to-4 buffer to all four MAX2769B, with length-matched traces so all the channels sample at the same time, hopefully removing the need to calibrate the array. The gains of the four chips are set over SPI, since all four elements need matching gains for the beamforming to work.</p>
+        <p>My first iteration removed interference with a nulling algorithm that phase and magnitude shifted the four antennas and summed them into a single signal. With the same signal injected on two elements, it converged with a 180° offset between them and attenuated the interference by about 20 dB. When I showed it to Prof. Psiaki, he explained that summing phase-shifted copies of the same satellite signal, regardless of its direction, could break acquisition and tracking. The algorithm worked, but I did not understand the system it fed into. He added me to his graduate course on GPS receivers, and I spent the summer building the full receive chain, from raw IQ samples to pseudoranges.</p>
+        <p>The course provided me with the algorithms, but I learned that they cannot merely be translated into hardware. Before a satellite can be tracked, the receiver has to find its code phase and Doppler. The course's MATLAB program brute-forced every combination in several minutes, and an FFT search brought it down to seconds. When I ran the FFT approach on the board's processor, the runtime climbed back to several minutes. Returning to brute force, but running the searches in parallel on the FPGA fabric, brought acquisition under a second. Similarly, the MATLAB code removed the Doppler and carrier by multiplying with a complex exponential, which is prohibitively expensive on an FPGA, so I split it into an NCO for the Doppler and a front-end carrier at a fraction of the sampling frequency, turning multipliers into sign changes and swaps. The hardest choices were bit widths: narrowing an accumulator to fit a 25-bit DSP multiplier cost precision, while shifting values left gained precision at the risk of overflow. Most of my bugs came from choices like these, so I only accept an optimization once the MATLAB reference, the testbench and the chip probes agree.</p>
+        <p>The front end samples 2-bit IQ at 16.368 MHz, while the processing is pipelined at 100 MHz. Acquisition, tracking and frame extraction are separate modules, with a controller restarting acquisition whenever a tracker loses lock, so the number of channels scales with the logic rather than with processor time. Each tracker uses about 1,500 LUTs, enough for 11 trackers on the 2013-era Zynq-7000, while a modern FPGA could probably track a whole constellation. I widened the Doppler range to ±40 kHz for orbiting receivers. We tested the receiver with a HackRF and then with a Spirent GSS9000 simulator, measuring a C/N0 of 49.4 dB-Hz at acquisition.</p>
+        <p>So far acquisition, tracking, ephemeris and pseudorange extraction work. I'm currently working on the navigation solution and on per-channel beam steering, using the satellites' line-of-sight directions to compute each channel's weights. The next question is how much each extra antenna actually tightens the position error bounds against spoofing, compared to the logic it costs.</p>
+      </div>
     </div>
-  </div>
+  </article>
+</div>
+
+<div class="overlay" id="contentcube" data-summary="InspireFly's 1U CubeSat, deployed from the ISS in December 2025. I took over the PCB work and did the final assembly.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="contentcube-title">
+    <div class="box-head">
+      <h2 id="contentcube-title">ContentCube (1U CubeSat)</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos">
+        <figure>
+          <img src="img/assembled-cubesat.jpg" alt="Assembled flight model" loading="lazy">
+          <figcaption><b>Assembled flight model</b>ContentCube after final assembly, with the remove-before-flight tag.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/cubesat-selfie.jpg" alt="Selfie from the ContentCube camera" loading="lazy">
+          <figcaption><b>Selfie from the ContentCube camera</b>Taken by the payload camera during ground testing.</figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>I took over the PCB work on this satellite: the payload board, fixes on the battery, solar and flight controller boards, and the assembly of over 20 boards including the flight models. I also helped the programming team with low-level code, such as the watchdog interface and the SPI link to the antenna deployment, and I did the final assembly of the satellite in the cleanroom with two teammates.</p>
+        <p>The first version of the payload board used an external daughterboard for the display, which required a large cutout in the center of the board and drew a lot of power. After going through the schematic I found that many components were not needed for our application, such as logic level converters and an inefficient LDO. I moved the remaining components onto the payload board and connected the display directly, reducing the component count and the power draw.</p>
+        <p>We reused a flight controller design from Cal Poly Pomona. While reading its schematic, we realized that the release switch, meant to isolate the battery, instead shorted its positive terminal to ground, and we reported it back to them.</p>
+        <p>The satellite didn't work in orbit. Most of the board development happened the year before launch, so the programming team only got the finalized hardware weeks before the deadline, and optional features such as remote firmware updates were dropped. In the rush, the transmit power was left at the testbench level. We could see the passes, but the signal was too faint to decode, and without firmware updates there was no way to fix it. This inflexibility is a big part of why I now want reconfigurable hardware on spacecraft.</p>
+        <p>Another important lesson is that external designs are not always fully tested. After the Voyager Space vibration testing, every component remained intact except a single screw on the commercial antenna, which we had avoided handling because we only had one set. The launch went ahead only because our launch provider asked NASA for an exception.</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="lasercom" data-summary="Laser communication prototype for InspireFly, with live decoding and an FPGA carry-chain TDC for timing.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="lasercom-title">
+    <div class="box-head">
+      <h2 id="lasercom-title">Lasercom prototype</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos">
+        <figure>
+          <img src="img/lasercom-schematic.jpg" alt="Lasercom schematic" loading="lazy">
+          <figcaption><b>Lasercom schematic</b>TX chain, RX chain and the FPGA bus.</figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>The goal of this prototype is a laser link where the FPGA decodes the data live. The receive chain consists of a photodiode, a TIA and a comparator feeding the FPGA. Decoding on the FPGA allows live forward error correction, so burst errors are fixed on the fly and unfixable blocks can be requested again immediately, while a receiver that saves the data and processes it afterwards may not be able to ask for the retransmission in time. The predictable latency of the FPGA also allows ranging on the same link.</p>
+        <p>A laser modem has to measure the time of arrival of each light pulse. The usual approach is a dedicated time-to-digital converter (TDC) chip, which has flight heritage. But the FPGA was already there for decoding, so I wanted to see whether its fabric could do the timing too. I built a 400-tap carry-chain TDC, which measures how far each pulse propagates through the FPGA logic within a clock period, and fed it a pseudorandom input. As the board warmed up from a cold start, the maximum delay reached on the tap histograms shifted by 0.1 ns out of 2.5 ns. This indicates that in orbit, temperature swings would invalidate a calibration done on the ground. Hence, the TDC needs to calibrate itself continuously.</p>
+        <p>The initial plan was to self-calibrate using an internal reflection, but the analog front end prevented it. The comparator triggers whenever a threshold voltage is crossed, so stronger pulses cross it earlier, biasing the calibration curve for weaker pulses. The TIA has the same problem: a feedback resistor tuned for weak pulses saturates on strong ones, and small changes in the capacitance at the photodiode input require completely re-adjusting it to avoid ringing.</p>
+        <p>I haven't found a simple way to handle the differences in pulse strength yet. I expect it to require modeling the amplifier, comparator and TDC together, using estimation theory that I only recently started exploring.</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="cubesat-patch-antenna" data-summary="UHF patch antennas for InspireFly's next satellites. I designed the first one and now lead the RF subteam.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="cubesat-patch-antenna-title">
+    <div class="box-head">
+      <h2 id="cubesat-patch-antenna-title">CubeSat patch antenna</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos">
+        <figure>
+          <img src="img/old-patch-antennas.jpg" alt="Reference: GPS receiver patches" loading="lazy">
+          <figcaption><b>Reference: GPS receiver patches</b>The PCB patches on my GPS receiver were based on this circularly polarized InspireFly design.</figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>Patch antennas remove the mechanical risks of a deployable antenna, such as making sure it deploys fully, while keeping a circular polarization that avoids multipath. They also have no height, so they fit on an external face of the satellite. Our new UHF board costs around 100 times less than the commercial antenna we flew on ContentCube, and one side of the PCB can carry the patch while the other carries the RF front end.</p>
+        <p>I designed a parametrized patch antenna in MATLAB, used the Optimization Toolbox on Virginia Tech's ARC supercomputers to tune it towards my targets, and verified it in Ansys Electronics Desktop. The design reached a simulated gain of 5 dBi, and network analyzer measurements showed an S11 of −30 dB. The axial ratio was 10 dB, far from the 3 dB target for circular polarization, likely because the dielectric constant of FR4 is unstable at higher frequencies.</p>
+        <p>I now lead the RF subteam. I taught the members the design tools and review their designs. Rather than handing them my design, I show them the options (single or dual feed, and what each one requires) and point them away from my own dead ends. One of them reached an axial ratio near 3 dB, beating my design.</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="darpa-lift" data-summary="CAN engine-control board and throttle controls for a gas-powered heavy-lift hexacopter. With Prof. Kevin Kochersberger.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="darpa-lift-title">
+    <div class="box-head">
+      <h2 id="darpa-lift-title">DARPA LIFT engine control</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos">
+        <figure>
+          <img src="img/darpa-hexacopter.jpg" alt="The hexacopter" loading="lazy">
+          <figcaption><b>The hexacopter</b>The gas-powered heavy-lift hexacopter on the ground before a test.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/motor-controller.jpg" alt="Engine-control board" loading="lazy">
+          <figcaption><b>Engine-control board</b>Installed on the frame, with the actuator and sensor connectors.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/engine-board-layout.jpg" alt="Board layout" loading="lazy">
+          <figcaption><b>Board layout</b>PCB layout of the engine-control board.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/darpa-calibration-stand.jpg" alt="Engine test stand" loading="lazy">
+          <figcaption><b>Engine test stand</b>Used to map RPM against throttle input and to evaluate the step response.</figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>The goal of the DARPA LIFT competition was to maximize the payload to vehicle mass ratio. Hence we chose gasoline engines, since gasoline plus a combustion engine has a much higher energy density than batteries and electric motors. The issue with this approach is that each engine responds differently to the throttle, so some engines overpower others and the drone becomes unstable at takeoff.</p>
+        <p>We could either add the engine controls to the flight controller or build a separate system. I chose a separate CAN board close to the engines, which powers and reads the throttle and choke actuators and the hall effect RPM sensor locally, with only a power line and a CAN line going back to the avionics. This kept most of the wiring local, cut the cable mass by half, and allowed us to change the engine behavior without modifying the flight controller firmware, since the flight controller only sees a CAN engine.</p>
+        <p>My controls class taught me how to place poles for state feedback, but the test stand still showed a slow response from the already slow engines. Hence, we fit the measured RPM against throttle input on the stand and used that curve as feedforward, which sets the throttle opening directly for the requested RPM, with state feedback and integration correcting for disturbances such as ambient temperature. I later used the same approach on my GPS receiver's tracking loops: tune from theory first, then refine with measurements.</p>
+        <p>The calibrated engine boards tracked the requested RPM within ±5 %, with a worst-case settling time under 1 s, and the drone passed the maximum mass requirement.</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="amplab" data-summary="Lead soldering trainer at AmpLab. Over 100 students and 250 hours of training so far.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="amplab-title">
+    <div class="box-head">
+      <h2 id="amplab-title">AmpLab soldering training</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos">
+        <figure>
+          <img src="img/soldering-board.jpg" alt="Basic Do Nothing Board" loading="lazy">
+          <figcaption><b>Basic Do Nothing Board</b>The board I designed for the basic soldering session.</figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>Virginia Tech has no hands-on course in soldering or PCB design, even though most projects rely on them. When I joined the AmpLab, the soldering trainings relied on only two trainers, another student and me, both unpaid. Most senior design students did not know the trainings existed, so at the end of every semester I ended up trying to rescue their boards.</p>
+        <p>With Dany, the AmpLab lead, and the department, we started advertising the trainings to senior design students and added salaries to bring in new trainers. The number of senior design students trained went from 4 three years ago to 99 this semester. Two new trainers started this semester and two more are recruited for next semester, so the trainings will keep going after I graduate.</p>
+        <p>I have trained over 100 students in through-hole and SMD soldering, with over 250 hours of training, and designed the board used in the basic session. I also maintain the lab equipment, manage component and PCB orders, and help students debug their hardware. I learned to solder at the AmpLab, and training other students is how I give back.</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="destinus" data-summary="Two summer internships at Destinus, a UAV company: software in Switzerland (2024), avionics and structures in Germany (2025).">
+  <article class="box nophotos" role="dialog" aria-modal="true" aria-labelledby="destinus-title">
+    <div class="box-head">
+      <h2 id="destinus-title">Destinus internships</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos"></div>
+      <div class="text">
+        <p>July 2024, Payerne, Switzerland, software intern. I implemented multi-camera video capture so the drone could detect approaching interceptor UAVs and trigger evasive maneuvers, extended it to cameras with other physical interfaces, and prototyped TensorFlow Lite object tracking with hardware acceleration to see whether larger vision models could run onboard.</p>
+        <p>July 2025, Munich, Germany, avionics and structures intern. I integrated new sensors and actuators into an ArduPilot-based UAV, worked on the wing structural analysis and redesigned the wingtips in CAD to reduce induced drag, and evaluated a ground antenna that points itself at the UAV using its telemetry.</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="sailing" data-summary="Me sailing.">
+  <article class="box" role="dialog" aria-modal="true" aria-labelledby="sailing-title">
+    <div class="box-head">
+      <h2 id="sailing-title">Sailing</h2>
+      <button class="close">[close]</button>
+    </div>
+    <div class="box-body">
+      <div class="photos">
+        <figure>
+          <img src="img/sailing.jpg" alt="Me sailing" loading="lazy">
+          <figcaption><b>Me sailing</b></figcaption>
+        </figure>
+      </div>
+      <div class="text">
+        <p>I like sailing.</p>
+      </div>
+    </div>
+  </article>
 </div>
 
 <script>
-  // Each project: card title, short hover text, photos (first one is the card face), long text paragraphs.
-  var projects = [
-    {
-      title: "Phased-array GPS receiver",
-      short: "Four-element L1 GPS receiver with a custom RF front end and an FPGA pipeline for acquisition and tracking. Research with Prof. Mark Psiaki.",
-      photos: [
-        { src: "img/gps-receiver.jpg", title: "Back of the receiver board",
-          cap: "RF board (left) plugged into the Zybo FPGA board. The bundle of traces carries the 2-bit IQ outputs of the four channels." },
-        { src: "img/old-patch-antennas.jpg", title: "First antennas, etched in the PCB",
-          cap: "They ended up large, with a 10 dB axial ratio instead of the 3 dB required." },
-        { src: "img/new-ceramic-patches.jpg", title: "Ceramic patch antennas",
-          cap: "Four ceramic patches soldered on the top side replaced the PCB patches." }
-      ],
-      long: [
-        "Because GNSS signals arrive below the thermal noise floor, cheap jammers can block them and spoofers can falsify them. The goal of this project is a four-element phased-array GPS receiver, with the whole signal chain running on an FPGA. By beam-steering each satellite channel towards its satellite, the array can suppress interference from other directions, and the same antennas can tell where each signal comes from, which helps detect a spoofer imitating several satellites from one direction. On the FPGA this per-channel steering only costs a few multipliers in each tracking module.",
-        "I designed the RF board around four MAX2769B chips, which contain the LNA, mixers and ADCs, and added a SAW filter between the LNA and the mixer to remove WiFi and cellular noise. I first tried to integrate the patch antennas directly onto the PCB, but due to the thin dielectric they ended up huge, with an axial ratio of 10 dB rather than the 3 dB required for a circularly polarized antenna, so I switched to four ceramic patches. A single 16.368 MHz clock goes through a 1-to-4 buffer to all four MAX2769B, with length-matched traces so all the channels sample at the same time, hopefully removing the need to calibrate the array. The gains of the four chips are set over SPI, since all four elements need matching gains for the beamforming to work.",
-        "My first iteration removed interference with a nulling algorithm that phase and magnitude shifted the four antennas and summed them into a single signal. With the same signal injected on two elements, it converged with a 180° offset between them and attenuated the interference by about 20 dB. When I showed it to Prof. Psiaki, he explained that summing phase-shifted copies of the same satellite signal, regardless of its direction, could break acquisition and tracking. The algorithm worked, but I did not understand the system it fed into. He added me to his graduate course on GPS receivers, and I spent the summer building the full receive chain, from raw IQ samples to pseudoranges.",
-        "The course provided me with the algorithms, but I learned that they cannot merely be translated into hardware. Before a satellite can be tracked, the receiver has to find its code phase and Doppler. The course's MATLAB program brute-forced every combination in several minutes, and an FFT search brought it down to seconds. When I ran the FFT approach on the board's processor, the runtime climbed back to several minutes. Returning to brute force, but running the searches in parallel on the FPGA fabric, brought acquisition under a second. Similarly, the MATLAB code removed the Doppler and carrier by multiplying with a complex exponential, which is prohibitively expensive on an FPGA, so I split it into an NCO for the Doppler and a front-end carrier at a fraction of the sampling frequency, turning multipliers into sign changes and swaps. The hardest choices were bit widths: narrowing an accumulator to fit a 25-bit DSP multiplier cost precision, while shifting values left gained precision at the risk of overflow. Most of my bugs came from choices like these, so I only accept an optimization once the MATLAB reference, the testbench and the chip probes agree.",
-        "The front end samples 2-bit IQ at 16.368 MHz, while the processing is pipelined at 100 MHz. Acquisition, tracking and frame extraction are separate modules, with a controller restarting acquisition whenever a tracker loses lock, so the number of channels scales with the logic rather than with processor time. Each tracker uses about 1,500 LUTs, enough for 11 trackers on the 2013-era Zynq-7000, while a modern FPGA could probably track a whole constellation. I widened the Doppler range to ±40 kHz for orbiting receivers. We tested the receiver with a HackRF and then with a Spirent GSS9000 simulator, measuring a C/N0 of 49.4 dB-Hz at acquisition.",
-        "So far acquisition, tracking, ephemeris and pseudorange extraction work. I'm currently working on the navigation solution and on per-channel beam steering, using the satellites' line-of-sight directions to compute each channel's weights. The next question is how much each extra antenna actually tightens the position error bounds against spoofing, compared to the logic it costs."
-      ]
-    },
-    {
-      title: "ContentCube (1U CubeSat)",
-      short: "InspireFly's 1U CubeSat, deployed from the ISS in December 2025. I took over the PCB work and did the final assembly.",
-      photos: [
-        { src: "img/assembled-cubesat.jpg", title: "Assembled flight model",
-          cap: "ContentCube after final assembly, with the remove-before-flight tag." },
-        { src: "img/cubesat-selfie.jpg", title: "Selfie from the ContentCube camera",
-          cap: "Taken by the payload camera during ground testing." }
-      ],
-      long: [
-        "I took over the PCB work on this satellite: the payload board, fixes on the battery, solar and flight controller boards, and the assembly of over 20 boards including the flight models. I also helped the programming team with low-level code, such as the watchdog interface and the SPI link to the antenna deployment, and I did the final assembly of the satellite in the cleanroom with two teammates.",
-        "The first version of the payload board used an external daughterboard for the display, which required a large cutout in the center of the board and drew a lot of power. After going through the schematic I found that many components were not needed for our application, such as logic level converters and an inefficient LDO. I moved the remaining components onto the payload board and connected the display directly, reducing the component count and the power draw.",
-        "We reused a flight controller design from Cal Poly Pomona. While reading its schematic, we realized that the release switch, meant to isolate the battery, instead shorted its positive terminal to ground, and we reported it back to them.",
-        "The satellite didn't work in orbit. Most of the board development happened the year before launch, so the programming team only got the finalized hardware weeks before the deadline, and optional features such as remote firmware updates were dropped. In the rush, the transmit power was left at the testbench level. We could see the passes, but the signal was too faint to decode, and without firmware updates there was no way to fix it. This inflexibility is a big part of why I now want reconfigurable hardware on spacecraft.",
-        "Another important lesson is that external designs are not always fully tested. After the Voyager Space vibration testing, every component remained intact except a single screw on the commercial antenna, which we had avoided handling because we only had one set. The launch went ahead only because our launch provider asked NASA for an exception."
-      ]
-    },
-    {
-      title: "Lasercom prototype",
-      short: "Laser communication prototype for InspireFly, with live decoding and an FPGA carry-chain TDC for timing.",
-      photos: [
-        { src: "img/lasercom-schematic.jpg", title: "Lasercom schematic",
-          cap: "TX chain, RX chain and the FPGA bus." }
-      ],
-      long: [
-        "The goal of this prototype is a laser link where the FPGA decodes the data live. The receive chain consists of a photodiode, a TIA and a comparator feeding the FPGA. Decoding on the FPGA allows live forward error correction, so burst errors are fixed on the fly and unfixable blocks can be requested again immediately, while a receiver that saves the data and processes it afterwards may not be able to ask for the retransmission in time. The predictable latency of the FPGA also allows ranging on the same link.",
-        "A laser modem has to measure the time of arrival of each light pulse. The usual approach is a dedicated time-to-digital converter (TDC) chip, which has flight heritage. But the FPGA was already there for decoding, so I wanted to see whether its fabric could do the timing too. I built a 400-tap carry-chain TDC, which measures how far each pulse propagates through the FPGA logic within a clock period, and fed it a pseudorandom input. As the board warmed up from a cold start, the maximum delay reached on the tap histograms shifted by 0.1 ns out of 2.5 ns. This indicates that in orbit, temperature swings would invalidate a calibration done on the ground. Hence, the TDC needs to calibrate itself continuously.",
-        "The initial plan was to self-calibrate using an internal reflection, but the analog front end prevented it. The comparator triggers whenever a threshold voltage is crossed, so stronger pulses cross it earlier, biasing the calibration curve for weaker pulses. The TIA has the same problem: a feedback resistor tuned for weak pulses saturates on strong ones, and small changes in the capacitance at the photodiode input require completely re-adjusting it to avoid ringing.",
-        "I haven't found a simple way to handle the differences in pulse strength yet. I expect it to require modeling the amplifier, comparator and TDC together, using estimation theory that I only recently started exploring."
-      ]
-    },
-    {
-      title: "CubeSat patch antenna",
-      short: "UHF patch antennas for InspireFly's next satellites. I designed the first one and now lead the RF subteam.",
-      photos: [
-        { src: "img/old-patch-antennas.jpg", title: "Reference: GPS receiver patches",
-          cap: "The PCB patches on my GPS receiver were based on this circularly polarized InspireFly design." }
-      ],
-      long: [
-        "Patch antennas remove the mechanical risks of a deployable antenna, such as making sure it deploys fully, while keeping a circular polarization that avoids multipath. They also have no height, so they fit on an external face of the satellite. Our new UHF board costs around 100 times less than the commercial antenna we flew on ContentCube, and one side of the PCB can carry the patch while the other carries the RF front end.",
-        "I designed a parametrized patch antenna in MATLAB, used the Optimization Toolbox on Virginia Tech's ARC supercomputers to tune it towards my targets, and verified it in Ansys Electronics Desktop. The design reached a simulated gain of 5 dBi, and network analyzer measurements showed an S11 of −30 dB. The axial ratio was 10 dB, far from the 3 dB target for circular polarization, likely because the dielectric constant of FR4 is unstable at higher frequencies.",
-        "I now lead the RF subteam. I taught the members the design tools and review their designs. Rather than handing them my design, I show them the options (single or dual feed, and what each one requires) and point them away from my own dead ends. One of them reached an axial ratio near 3 dB, beating my design."
-      ]
-    },
-    {
-      title: "DARPA LIFT engine control",
-      short: "CAN engine-control board and throttle controls for a gas-powered heavy-lift hexacopter. With Prof. Kevin Kochersberger.",
-      photos: [
-        { src: "img/darpa-hexacopter.jpg", title: "The hexacopter",
-          cap: "The gas-powered heavy-lift hexacopter on the ground before a test." },
-        { src: "img/motor-controller.jpg", title: "Engine-control board",
-          cap: "Installed on the frame, with the actuator and sensor connectors." },
-        { src: "img/engine-board-layout.jpg", title: "Board layout",
-          cap: "PCB layout of the engine-control board." },
-        { src: "img/darpa-calibration-stand.jpg", title: "Engine test stand",
-          cap: "Used to map RPM against throttle input and to evaluate the step response." }
-      ],
-      long: [
-        "The goal of the DARPA LIFT competition was to maximize the payload to vehicle mass ratio. Hence we chose gasoline engines, since gasoline plus a combustion engine has a much higher energy density than batteries and electric motors. The issue with this approach is that each engine responds differently to the throttle, so some engines overpower others and the drone becomes unstable at takeoff.",
-        "We could either add the engine controls to the flight controller or build a separate system. I chose a separate CAN board close to the engines, which powers and reads the throttle and choke actuators and the hall effect RPM sensor locally, with only a power line and a CAN line going back to the avionics. This kept most of the wiring local, cut the cable mass by half, and allowed us to change the engine behavior without modifying the flight controller firmware, since the flight controller only sees a CAN engine.",
-        "My controls class taught me how to place poles for state feedback, but the test stand still showed a slow response from the already slow engines. Hence, we fit the measured RPM against throttle input on the stand and used that curve as feedforward, which sets the throttle opening directly for the requested RPM, with state feedback and integration correcting for disturbances such as ambient temperature. I later used the same approach on my GPS receiver's tracking loops: tune from theory first, then refine with measurements.",
-        "The calibrated engine boards tracked the requested RPM within ±5 %, with a worst-case settling time under 1 s, and the drone passed the maximum mass requirement."
-      ]
-    },
-    {
-      title: "AmpLab soldering training",
-      short: "Lead soldering trainer at AmpLab. Over 100 students and 250 hours of training so far.",
-      photos: [
-        { src: "img/soldering-board.jpg", title: "Basic Do Nothing Board",
-          cap: "The board I designed for the basic soldering session." }
-      ],
-      long: [
-        "Virginia Tech has no hands-on course in soldering or PCB design, even though most projects rely on them. When I joined the AmpLab, the soldering trainings relied on only two trainers, another student and me, both unpaid. Most senior design students did not know the trainings existed, so at the end of every semester I ended up trying to rescue their boards.",
-        "With Dany, the AmpLab lead, and the department, we started advertising the trainings to senior design students and added salaries to bring in new trainers. The number of senior design students trained went from 4 three years ago to 99 this semester. Two new trainers started this semester and two more are recruited for next semester, so the trainings will keep going after I graduate.",
-        "I have trained over 100 students in through-hole and SMD soldering, with over 250 hours of training, and designed the board used in the basic session. I also maintain the lab equipment, manage component and PCB orders, and help students debug their hardware. I learned to solder at the AmpLab, and training other students is how I give back."
-      ]
-    },
-    {
-      title: "Destinus internships",
-      short: "Two summer internships at Destinus, a UAV company: software in Switzerland (2024), avionics and structures in Germany (2025).",
-      photos: [],
-      long: [
-        "July 2024, Payerne, Switzerland, software intern. I implemented multi-camera video capture so the drone could detect approaching interceptor UAVs and trigger evasive maneuvers, extended it to cameras with other physical interfaces, and prototyped TensorFlow Lite object tracking with hardware acceleration to see whether larger vision models could run onboard.",
-        "July 2025, Munich, Germany, avionics and structures intern. I integrated new sensors and actuators into an ArduPilot-based UAV, worked on the wing structural analysis and redesigned the wingtips in CAD to reduce induced drag, and evaluated a ground antenna that points itself at the UAV using its telemetry."
-      ]
-    },
-    {
-      title: "Sailing",
-      short: "Me sailing.",
-      photos: [
-        { src: "img/sailing.jpg", title: "Me sailing", cap: "" }
-      ],
-      long: [
-        "I like sailing."
-      ]
-    }
-  ];
-
+  // The project dialogs are the source for the gallery, one card per photo.
   var grid = document.getElementById("grid");
-  var overlay = document.getElementById("overlay");
-  var box = document.getElementById("box");
 
-  function openDetails(p) {
-    track("open", p.title);
-    document.getElementById("box-title").textContent = p.title;
-    var ph = document.getElementById("box-photos");
-    ph.innerHTML = p.photos.map(function (f) {
-      return '<figure><img src="' + f.src + '" alt="' + f.title + '">' +
-             '<figcaption><b>' + f.title + '</b>' + f.cap + '</figcaption></figure>';
-    }).join("");
-    box.classList.toggle("nophotos", p.photos.length === 0);
-    document.getElementById("box-text").innerHTML =
-      p.long.map(function (t) { return "<p>" + t + "</p>"; }).join("");
-    ph.scrollTop = 0; document.getElementById("box-text").scrollTop = 0;
+  function openDetails(overlay, title) {
+    track("open", title);
     overlay.classList.add("show");
+    overlay.querySelector(".photos").scrollTop = 0;
+    overlay.querySelector(".text").scrollTop = 0;
+    overlay.querySelector(".box-body").scrollTop = 0;
     document.body.style.overflow = "hidden";
-    document.getElementById("close").focus();
+    overlay.querySelector(".close").focus();
   }
+
   function closeDetails() {
+    var overlay = document.querySelector(".overlay.show");
+    if (!overlay) return;
     overlay.classList.remove("show");
     document.body.style.overflow = "";
   }
 
-  function addCard(p, f) {
+  function addCard(overlay, photo) {
+    var title = overlay.querySelector("h2").textContent;
     var card = document.createElement("div");
     card.className = "card";
     card.tabIndex = 0;
-    var face = f
-      ? '<img src="' + f.src + '" alt="' + f.title + '" loading="lazy">'
-      : '<div class="label">' + p.title + '</div>';
-    var sub = (f && f.title !== p.title) ? '<i class="ptitle">' + f.title + '</i>' : '';
-    card.innerHTML = face +
-      '<div class="info"><b>' + p.title + '</b>' + sub + '<span>' + p.short + '</span>' +
-      '<button class="more-btn">More details</button></div>';
+    if (photo) {
+      card.appendChild(photo.cloneNode(false));
+    } else {
+      var label = document.createElement("div");
+      label.className = "label";
+      label.textContent = title;
+      card.appendChild(label);
+    }
+
+    var info = document.createElement("div");
+    info.className = "info";
+    info.appendChild(document.createElement("b")).textContent = title;
+    if (photo && photo.alt !== title) {
+      var subtitle = document.createElement("i");
+      subtitle.className = "ptitle";
+      subtitle.textContent = photo.alt;
+      info.appendChild(subtitle);
+    }
+    info.appendChild(document.createElement("span")).textContent = overlay.dataset.summary;
+    var button = document.createElement("button");
+    button.className = "more-btn";
+    button.textContent = "More details";
+    button.setAttribute("aria-controls", overlay.id);
+    button.setAttribute("aria-haspopup", "dialog");
+    info.appendChild(button);
+    card.appendChild(info);
     card.addEventListener("click", function () { card.classList.toggle("open"); });
-    card.querySelector(".more-btn").addEventListener("click", function (e) {
+    button.addEventListener("click", function (e) {
       e.stopPropagation();
-      openDetails(p);
+      openDetails(overlay, title);
     });
     grid.appendChild(card);
   }
 
-  // one card per photo, all pointing to the same project details
-  projects.forEach(function (p) {
-    if (p.photos.length) p.photos.forEach(function (f) { addCard(p, f); });
-    else addCard(p, null);
-  });
+  document.querySelectorAll(".overlay").forEach(function (overlay) {
+    var photos = overlay.querySelectorAll(".photos img");
+    if (photos.length) photos.forEach(function (photo) { addCard(overlay, photo); });
+    else addCard(overlay, null);
 
-  document.getElementById("close").addEventListener("click", closeDetails);
-  overlay.addEventListener("click", function (e) { if (e.target === overlay) closeDetails(); });
+    overlay.querySelector(".close").addEventListener("click", closeDetails);
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) closeDetails(); });
+  });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDetails(); });
   // footer always shows the current month
   document.getElementById("updated").textContent =
